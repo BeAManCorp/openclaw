@@ -383,6 +383,29 @@ ENV NODE_ENV=production
 # Security hardening: Run as non-root user
 # The node:24-bookworm image includes a 'node' user (uid 1000)
 # This reduces the attack surface by preventing container escape via root privileges
+USER root
+
+# --- Render Free-tier persistence addition (BeAManCorp/openclaw) ---
+# Free tier has no persistent disk: every restart (idle spin-down, redeploy)
+# wipes the container filesystem. This installs rclone and two scripts so
+# state (config, WhatsApp session, Claude auth) can round-trip through a
+# Backblaze B2 bucket instead: entrypoint.sh restores it before the gateway
+# starts, save-state.sh (run manually from the in-app Terminal after any
+# meaningful change) pushes a fresh snapshot up.
+RUN --mount=type=cache,id=openclaw-bookworm-apt-cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=openclaw-bookworm-apt-lists,target=/var/lib/apt,sharing=locked \
+    apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rclone
+
+# rclone's B2 backend is configured entirely via env vars at runtime
+# (RCLONE_CONFIG_B2_ACCOUNT / RCLONE_CONFIG_B2_KEY, set in Render's
+# Environment tab) -- nothing secret is baked into this image.
+ENV RCLONE_CONFIG_B2_TYPE=b2
+
+COPY --chown=node:node entrypoint.sh save-state.sh /usr/local/bin/
+RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/save-state.sh
+# --- end Render Free-tier persistence addition ---
+
 USER node
 
 # Start gateway server with default config.
@@ -400,5 +423,5 @@ USER node
 # For external access from host/ingress, override bind to "lan" and set auth.
 HEALTHCHECK --interval=3m --timeout=10s --start-period=15s --retries=3 \
   CMD ["node", "dist/docker-healthcheck.js"]
-ENTRYPOINT ["tini", "-s", "--"]
-CMD ["node", "openclaw.mjs", "gateway"]
+ENTRYPOINT ["tini", "-s", "--", "/usr/local/bin/entrypoint.sh"]
+CMD ["node", "openclaw.mjs", "gateway", "--allow-unconfigured"]
