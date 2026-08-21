@@ -406,8 +406,6 @@ COPY --chown=node:node entrypoint.sh save-state.sh /usr/local/bin/
 RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/save-state.sh
 # --- end Render Free-tier persistence addition ---
 
-USER node
-
 # Start gateway server with default config.
 # Binds to loopback (127.0.0.1) by default for security.
 #
