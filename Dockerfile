@@ -396,7 +396,6 @@ RUN --mount=type=cache,id=openclaw-bookworm-apt-cache,target=/var/cache/apt,shar
     --mount=type=cache,id=openclaw-bookworm-apt-lists,target=/var/lib/apt,sharing=locked \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rclone
-
 # rclone's B2 backend is configured entirely via env vars at runtime
 # (RCLONE_CONFIG_B2_ACCOUNT / RCLONE_CONFIG_B2_KEY, set in Render's
 # Environment tab) -- nothing secret is baked into this image.
@@ -404,7 +403,21 @@ ENV RCLONE_CONFIG_B2_TYPE=b2
 
 COPY --chown=node:node entrypoint.sh save-state.sh /usr/local/bin/
 RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/save-state.sh
+
+# Lean default config, seeded by entrypoint.sh into the state dir on first
+# boot only (never overwrites a real/restored config). Denies plugins we
+# don't need (browser, canvas, ollama, xai, talk-voice, linux-node) so the
+# gateway starts within Render Free tier's 512MB memory budget instead of
+# hitting critical memory pressure with all 10 bundled plugins loaded.
+COPY --chown=node:node openclaw.default.json /usr/local/share/openclaw.default.json
 # --- end Render Free-tier persistence addition ---
+
+# NOTE: intentionally NOT switching back to USER node here. Render Free tier
+# has no persistent Disk, so /data is a plain ephemeral directory that was
+# never chown'd to the non-root node user at build time -- dropping to
+# USER node caused "EACCES: permission denied, mkdir '/data/.openclaw/state'"
+# on every boot. This is an isolated single-tenant Render container, not a
+# shared host, so running as root here is an acceptable pragmatic tradeoff.
 
 # Start gateway server with default config.
 # Binds to loopback (127.0.0.1) by default for security.
