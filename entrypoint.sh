@@ -18,7 +18,6 @@ STATE_DIR="${OPENCLAW_STATE_DIR:-/data/.openclaw}"
 WORKSPACE_DIR="${OPENCLAW_WORKSPACE_DIR:-/data/workspace}"
 BUCKET="${B2_BUCKET:-bamc-clawbot-state-01}"
 REMOTE="b2:${BUCKET}/latest.tar.gz"
-
 if [ -z "${RCLONE_CONFIG_B2_ACCOUNT:-}" ] || [ -z "${RCLONE_CONFIG_B2_KEY:-}" ]; then
   echo "[startup] RCLONE_CONFIG_B2_ACCOUNT / RCLONE_CONFIG_B2_KEY not set —" >&2
   echo "[startup] skipping restore, starting with empty state (nothing will" >&2
@@ -38,6 +37,23 @@ else
 fi
 
 mkdir -p "$STATE_DIR" "$WORKSPACE_DIR"
+
+# Seed a lean default config on first-ever boot (or if the restored backup
+# had no config yet). This denies a handful of plugins we don't need for a
+# WhatsApp + Claude subscription bot (browser, canvas, ollama, xai,
+# talk-voice, linux-node) so the gateway starts with a smaller memory
+# footprint from the very first boot — Render Free tier's 512MB instance
+# was hitting critical memory pressure (180%+ of internal threshold) with
+# all 10 bundled plugins loaded, which led to OOM-triggered restarts and
+# failed deploys. WhatsApp itself is a channel, not a plugin, so it is
+# completely unaffected by this list — this only trims unused tool plugins.
+# Once you've customized config yourself via the Terminal + save-state.sh,
+# your real config takes over permanently and this seed is never touched
+# again.
+if [ ! -f "$STATE_DIR/openclaw.json" ] && [ -f /usr/local/share/openclaw.default.json ]; then
+  echo "[startup] No config found — seeding lean default (denies unused plugins)."
+  cp /usr/local/share/openclaw.default.json "$STATE_DIR/openclaw.json"
+fi
 
 if [ "$#" -gt 0 ]; then
   exec "$@"
