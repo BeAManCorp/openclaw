@@ -1,0 +1,5 @@
+{
+  "plugins": {
+    "deny": ["browser", "canvas", "ollama", "xai", "talk-voice", "linux-node"]
+  }
+}

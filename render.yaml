@@ -2,7 +2,7 @@ services:
   - type: web
     name: openclaw
     runtime: docker
-    plan: starter
+    plan: free
     # The image CMD has no --allow-unconfigured, so a fresh disk with no
     # openclaw.json exits before binding. Render has no shell before the first
     # boot, so the flag has to come from the blueprint.
@@ -17,7 +17,14 @@ services:
         value: /data/workspace
       - key: OPENCLAW_GATEWAY_TOKEN
         generateValue: true
-    disk:
-      name: openclaw-data
-      mountPath: /data
-      sizeGB: 1
+      # Backblaze B2 bucket used to persist state across restarts, since
+      # Free tier has no disk. See entrypoint.sh / save-state.sh.
+      - key: B2_BUCKET
+        value: bamc-clawbot-state-01
+      - key: RCLONE_CONFIG_B2_ACCOUNT
+        sync: false
+      - key: RCLONE_CONFIG_B2_KEY
+        sync: false
+    # No disk: block — Render rejects a Blueprint that attaches a persistent
+    # disk to a free instance. /data is a plain (ephemeral) directory;
+    # entrypoint.sh/save-state.sh round-trip its contents through B2 instead.
